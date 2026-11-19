@@ -1,0 +1,701 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  Sparkles, 
+  Search, 
+  MapPin, 
+  Clock, 
+  Users, 
+  SlidersHorizontal, 
+  Calendar, 
+  CheckCircle, 
+  ShieldCheck, 
+  Send, 
+  Zap
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { Opportunity, UrgencyLevel } from '../types';
+import { AICompatibilityBadge } from './AICompatibilityBadge';
+import { calculateCompatibilityScore, searchOpportunitiesAI } from '../utils/aiMatcher';
+import { ALL_CAUSES_LIST } from '../data/seedData';
+
+interface Props {
+  onSelectOpportunity: (opp: Opportunity) => void;
+  onOpenProfile: () => void;
+  onOpenQuickApply: (opp: Opportunity) => void;
+}
+
+export const OpportunitiesView: React.FC<Props> = ({
+  onSelectOpportunity,
+  onOpenProfile,
+  onOpenQuickApply,
+}) => {
+  const { opportunities, volunteerProfile, applications } = useApp();
+
+  // Search & Filter State
+  const [naturalLanguageQuery, setNaturalLanguageQuery] = useState('');
+  const [selectedCause, setSelectedCause] = useState<string>('All');
+  const [selectedLocationType, setSelectedLocationType] = useState<string>('All');
+  const [selectedUrgency, setSelectedUrgency] = useState<string>('All');
+  const [sortBy, setSortBy] = useState<'match' | 'urgency' | 'newest' | 'spots'>('match');
+  const [showMatchmakerQuiz, setShowMatchmakerQuiz] = useState(false);
+
+  // Compute AI Match Scores & Filter
+  const scoredOpportunities = useMemo(() => {
+    // If natural language query is provided
+    if (naturalLanguageQuery.trim().length > 0) {
+      const results = searchOpportunitiesAI(naturalLanguageQuery, opportunities, volunteerProfile);
+      return results.map(r => ({
+        opportunity: r.opportunity,
+        breakdown: r.breakdown,
+        aiExplanation: r.aiExplanation,
+      }));
+    }
+
+    // Default profile scoring
+    return opportunities.map(opp => {
+      const breakdown = calculateCompatibilityScore(volunteerProfile, opp);
+      return {
+        opportunity: opp,
+        breakdown,
+        aiExplanation: breakdown.matchHighlights[0] || 'Matches your community interests and skills.',
+      };
+    });
+  }, [opportunities, volunteerProfile, naturalLanguageQuery]);
+
+  // Apply traditional filters
+  const filteredOpportunities = useMemo(() => {
+    return scoredOpportunities.filter(({ opportunity }) => {
+      if (selectedCause !== 'All' && !opportunity.causes.includes(selectedCause) && opportunity.category !== selectedCause) {
+        return false;
+      }
+      if (selectedLocationType !== 'All' && opportunity.locationType !== selectedLocationType.toLowerCase()) {
+        return false;
+      }
+      if (selectedUrgency !== 'All' && opportunity.urgency !== selectedUrgency) {
+        return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      if (sortBy === 'match') {
+        return b.breakdown.overallScore - a.breakdown.overallScore;
+      }
+      if (sortBy === 'urgency') {
+        const urgencyWeight: Record<UrgencyLevel, number> = {
+          'Immediate Emergency': 4,
+          'High': 3,
+          'Medium': 2,
+          'Low': 1,
+        };
+        return urgencyWeight[b.opportunity.urgency] - urgencyWeight[a.opportunity.urgency];
+      }
+      if (sortBy === 'spots') {
+        const spotsLeftA = a.opportunity.spotsTotal - a.opportunity.spotsFilled;
+        const spotsLeftB = b.opportunity.spotsTotal - b.opportunity.spotsFilled;
+        return spotsLeftB - spotsLeftA;
+      }
+      return new Date(b.opportunity.createdAt).getTime() - new Date(a.opportunity.createdAt).getTime();
+    });
+  }, [scoredOpportunities, selectedCause, selectedLocationType, selectedUrgency, sortBy]);
+
+  const promptSuggestions = [
+    'Teaching kids coding on weekends',
+    'Outdoor park tree planting or gardening',
+    'Food drive & pantry packing in San Francisco',
+    'Remote graphic design or web development',
+  ];
+
+  const hasApplied = (oppId: string) => {
+    return applications.some(a => a.opportunityId === oppId && a.volunteerId === volunteerProfile.id);
+  };
+
+  return (
+    <div className="space-y-8 pb-16">
+      {/* Hero AI Search Section */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white p-6 sm:p-10 shadow-xl border border-emerald-500/20">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="relative z-10 max-w-3xl">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold mb-4">
+            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+            AI Compatibility Match Engine
+          </div>
+
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white leading-tight mb-3">
+            Find Your Purpose with <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">AI Precision</span>
+          </h1>
+
+          <p className="text-sm sm:text-base text-slate-300 mb-6 leading-relaxed">
+            Our recommendation algorithm cross-analyzes your skills, passions, shift schedules, and experience to connect you with high-impact community opportunities.
+          </p>
+
+          {/* Natural Language Prompt Input */}
+          <div className="relative mb-3">
+            <div className="flex items-center bg-white/10 backdrop-blur-md rounded-2xl border border-white/20 p-1.5 focus-within:border-emerald-400 focus-within:ring-2 focus-within:ring-emerald-400/30 transition-all shadow-lg">
+              <Search className="w-5 h-5 text-emerald-400 ml-3 shrink-0" />
+              <input
+                type="text"
+                value={naturalLanguageQuery}
+                onChange={e => setNaturalLanguageQuery(e.target.value)}
+                placeholder="Ask in natural language: e.g., 'Looking for weekend food packing or teaching kids coding'..."
+                className="w-full bg-transparent px-3 py-2.5 text-sm sm:text-base text-white placeholder-slate-400 focus:outline-hidden"
+              />
+              {naturalLanguageQuery && (
+                <button
+                  onClick={() => setNaturalLanguageQuery('')}
+                  className="text-xs text-slate-400 hover:text-white px-2 py-1"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs sm:text-sm rounded-xl shrink-0 flex items-center gap-1.5 shadow-md transition-all active:scale-95"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Match</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Prompt Suggestions */}
+          <div className="flex items-center gap-2 flex-wrap text-xs">
+            <span className="text-slate-400 font-medium flex items-center gap-1">
+              <Zap className="w-3 h-3 text-emerald-400" />
+              Try asking:
+            </span>
+            {promptSuggestions.map((prompt, i) => (
+              <button
+                key={i}
+                onClick={() => setNaturalLanguageQuery(prompt)}
+                className="px-2.5 py-1 bg-white/5 hover:bg-white/15 border border-white/10 rounded-lg text-slate-300 hover:text-white transition-all text-left"
+              >
+                "{prompt}"
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Current Volunteer Profile Status Pill */}
+        <div className="mt-8 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img
+              src={volunteerProfile.avatar}
+              alt={volunteerProfile.name}
+              className="w-10 h-10 rounded-full border-2 border-emerald-400 object-cover"
+            />
+            <div>
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                Active Profile: {volunteerProfile.name}
+                <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-semibold">
+                  {volunteerProfile.experienceLevel}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300">
+                Skills: <span className="text-emerald-300 font-medium">{volunteerProfile.skills.slice(0, 4).join(', ')}...</span> • Free: {volunteerProfile.availability.days.join(', ')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onOpenProfile}
+              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 transition-colors"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              Adjust Preferences
+            </button>
+            <button
+              onClick={() => setShowMatchmakerQuiz(true)}
+              className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 rounded-xl text-xs font-bold text-slate-950 flex items-center gap-1.5 shadow-md transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              AI Match Quiz
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Filter Bar */}
+      <section className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-4">
+        {/* Cause Pills */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0 mr-1">
+            Causes:
+          </span>
+          <button
+            onClick={() => setSelectedCause('All')}
+            className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+              selectedCause === 'All'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            All Causes ({opportunities.length})
+          </button>
+          {ALL_CAUSES_LIST.map(cause => (
+            <button
+              key={cause}
+              onClick={() => setSelectedCause(cause)}
+              className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                selectedCause === cause
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {cause}
+            </button>
+          ))}
+        </div>
+
+        {/* Secondary Filter Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Location Type */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-500 font-semibold">Location:</span>
+              <select
+                value={selectedLocationType}
+                onChange={e => setSelectedLocationType(e.target.value)}
+                className="bg-slate-100 border-none rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500"
+              >
+                <option value="All">All Locations</option>
+                <option value="in-person">In-Person</option>
+                <option value="remote">100% Remote</option>
+                <option value="hybrid">Hybrid</option>
+              </select>
+            </div>
+
+            {/* Urgency */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-500 font-semibold">Urgency:</span>
+              <select
+                value={selectedUrgency}
+                onChange={e => setSelectedUrgency(e.target.value)}
+                className="bg-slate-100 border-none rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500"
+              >
+                <option value="All">All Urgency Levels</option>
+                <option value="Immediate Emergency">Immediate Emergency</option>
+                <option value="High">High Urgency</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Sort By */}
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500 font-semibold">Sort by:</span>
+            <div className="flex items-center bg-slate-100 rounded-lg p-0.5">
+              <button
+                onClick={() => setSortBy('match')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all ${
+                  sortBy === 'match'
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ✨ AI Compatibility
+              </button>
+              <button
+                onClick={() => setSortBy('urgency')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all ${
+                  sortBy === 'urgency'
+                    ? 'bg-white text-rose-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                🚨 Urgency
+              </button>
+              <button
+                onClick={() => setSortBy('spots')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all ${
+                  sortBy === 'spots'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                👥 Spots
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Results Count & Query Notice */}
+      <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+        <div>
+          Showing <span className="font-bold text-slate-900">{filteredOpportunities.length}</span> curated opportunities
+          {naturalLanguageQuery && (
+            <span> for query <strong className="text-emerald-700">"{naturalLanguageQuery}"</strong></span>
+          )}
+        </div>
+        <div className="text-slate-400">
+          Ranked using multi-factor AI compatibility scoring
+        </div>
+      </div>
+
+      {/* Opportunities Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {filteredOpportunities.map(({ opportunity, breakdown, aiExplanation }) => {
+          const applied = hasApplied(opportunity.id);
+          const spotsLeft = opportunity.spotsTotal - opportunity.spotsFilled;
+          const isUrgent = opportunity.urgency === 'High' || opportunity.urgency === 'Immediate Emergency';
+
+          return (
+            <div
+              key={opportunity.id}
+              className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-xl hover:border-emerald-300 transition-all duration-300 flex flex-col group"
+            >
+              {/* Card Image Banner */}
+              <div className="relative h-44 w-full overflow-hidden bg-slate-100">
+                <img
+                  src={opportunity.bannerImage || opportunity.ngoLogo}
+                  alt={opportunity.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/20" />
+
+                {/* Top Badges */}
+                <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/90 text-slate-900 backdrop-blur-xs shadow-xs">
+                    {opportunity.category}
+                  </span>
+
+                  {isUrgent && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white shadow-md animate-pulse">
+                      {opportunity.urgency === 'Immediate Emergency' ? 'CRITICAL NEED' : 'HIGH URGENCY'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Bottom Left NGO Pill */}
+                <div className="absolute bottom-3 left-3 flex items-center gap-2">
+                  <img
+                    src={opportunity.ngoLogo}
+                    alt={opportunity.ngoName}
+                    className="w-7 h-7 rounded-full bg-white object-cover border border-white shadow-xs"
+                  />
+                  <div className="text-white text-xs font-semibold flex items-center gap-1 drop-shadow-md">
+                    <span>{opportunity.ngoName}</span>
+                    {opportunity.ngoVerified && (
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+                    )}
+                  </div>
+                </div>
+
+                {/* Bottom Right AI Compatibility Badge */}
+                <div className="absolute bottom-3 right-3">
+                  <AICompatibilityBadge breakdown={breakdown} size="sm" />
+                </div>
+              </div>
+
+              {/* Card Body */}
+              <div className="p-5 flex-1 flex flex-col justify-between">
+                <div>
+                  {/* Location & Commitment */}
+                  <div className="flex items-center gap-3 text-xs text-slate-500 mb-2">
+                    <span className="flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      {opportunity.locationType === 'remote' ? '100% Remote' : opportunity.location}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      {opportunity.timeCommitment}
+                    </span>
+                  </div>
+
+                  {/* Title */}
+                  <h3
+                    onClick={() => onSelectOpportunity(opportunity)}
+                    className="text-base font-bold text-slate-900 hover:text-emerald-700 transition-colors line-clamp-2 cursor-pointer leading-snug mb-2"
+                  >
+                    {opportunity.title}
+                  </h3>
+
+                  {/* Description snippet */}
+                  <p className="text-xs text-slate-600 line-clamp-2 mb-3 leading-relaxed">
+                    {opportunity.description}
+                  </p>
+
+                  {/* AI Explanation Snippet */}
+                  <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 mb-3 flex items-start gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-emerald-900 leading-tight">
+                      <strong>AI Rationale:</strong> {aiExplanation}
+                    </p>
+                  </div>
+
+                  {/* Required Skills match */}
+                  <div className="mb-4">
+                    <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-1.5">
+                      Required Skills & Synergy:
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {opportunity.requiredSkills.map(skill => {
+                        const hasSkill = volunteerProfile.skills.some(vs =>
+                          vs.toLowerCase().includes(skill.toLowerCase()) || skill.toLowerCase().includes(vs.toLowerCase())
+                        );
+                        return (
+                          <span
+                            key={skill}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                              hasSkill
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {hasSkill && <CheckCircle className="w-3 h-3 text-emerald-600" />}
+                            {skill}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer with Shifts, Spots & Buttons */}
+                <div className="pt-3 border-t border-slate-100">
+                  <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
+                    <span className="flex items-center gap-1 font-medium">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      Next: {opportunity.shifts[0]?.dayOfWeek || 'Flexible'}
+                    </span>
+                    <span className="flex items-center gap-1 font-semibold text-slate-700">
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      {spotsLeft > 0 ? `${spotsLeft} spots remaining` : 'Full / Waitlist'}
+                    </span>
+                  </div>
+
+                  {/* Spots Progress Bar */}
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-4">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        spotsLeft <= 3 ? 'bg-rose-500' : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${Math.min(100, (opportunity.spotsFilled / opportunity.spotsTotal) * 100)}%` }}
+                    />
+                  </div>
+
+                  {/* Action buttons */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => onSelectOpportunity(opportunity)}
+                      className="w-full py-2 px-3 rounded-xl border border-slate-300 hover:border-slate-400 text-slate-700 font-semibold text-xs transition-colors hover:bg-slate-50 cursor-pointer"
+                    >
+                      Details & Shifts
+                    </button>
+
+                    {applied ? (
+                      <button
+                        disabled
+                        className="w-full py-2 px-3 rounded-xl bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1"
+                      >
+                        <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                        Applied
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onOpenQuickApply(opportunity)}
+                        className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-xs transition-all shadow-xs hover:shadow-md cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        <Send className="w-3 h-3" />
+                        Quick Apply
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* AI Matchmaker Quiz Modal */}
+      {showMatchmakerQuiz && (
+        <MatchmakerQuizModal
+          onClose={() => setShowMatchmakerQuiz(false)}
+          onComplete={() => {
+            setShowMatchmakerQuiz(false);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+// 60-second AI Matchmaker Quiz Component
+const MatchmakerQuizModal: React.FC<{
+  onClose: () => void;
+  onComplete: (answers: any) => void;
+}> = ({ onClose, onComplete }) => {
+  const { volunteerProfile, updateVolunteerProfile, triggerConfettiCelebration } = useApp();
+  const [step, setStep] = useState(1);
+
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(volunteerProfile.interests);
+  const [selectedDays, setSelectedDays] = useState<string[]>(volunteerProfile.availability.days);
+  const [remotePref, setRemotePref] = useState(volunteerProfile.remotePreference);
+
+  const toggleInterest = (interest: string) => {
+    setSelectedInterests(prev =>
+      prev.includes(interest) ? prev.filter(i => i !== interest) : [...prev, interest]
+    );
+  };
+
+  const toggleDay = (day: any) => {
+    setSelectedDays(prev =>
+      prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]
+    );
+  };
+
+  const finishQuiz = () => {
+    updateVolunteerProfile({
+      interests: selectedInterests,
+      availability: {
+        ...volunteerProfile.availability,
+        days: selectedDays as any,
+      },
+      remotePreference: remotePref,
+    });
+    triggerConfettiCelebration();
+    onComplete({});
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 sm:p-8 border border-slate-100 relative">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <span className="p-2 rounded-xl bg-emerald-100 text-emerald-800">
+              <Sparkles className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">AI Compatibility Calibration</h3>
+              <p className="text-xs text-slate-500">Step {step} of 3 • Takes 30 seconds</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-sm">
+            Cancel
+          </button>
+        </div>
+
+        {step === 1 && (
+          <div className="space-y-4">
+            <h4 className="text-sm font-bold text-slate-800">
+              Which causes resonate most with your heart and values?
+            </h4>
+            <div className="grid grid-cols-2 gap-2">
+              {ALL_CAUSES_LIST.map(cause => {
+                const active = selectedInterests.includes(cause);
+                return (
+                  <button
+                    key={cause}
+                    type="button"
+                    onClick={() => toggleInterest(cause)}
+                    className={`p-2.5 rounded-xl text-xs font-semibold text-left transition-all border ${
+                      active
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-400 ring-2 ring-emerald-500/20'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {active ? '✓ ' : '+ '}
+                    {cause}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => setStep(2)}
+              className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors mt-2"
+            >
+              Continue to Availability →
+            </button>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-4">
+            <h4 className="text-sm font-bold text-slate-800">
+              Which days are you typically available to serve?
+            </h4>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(day => {
+                const active = selectedDays.includes(day);
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => toggleDay(day)}
+                    className={`p-2.5 rounded-xl text-xs font-semibold text-center transition-all border ${
+                      active
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-400 ring-2 ring-emerald-500/20'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {day}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setStep(1)}
+                className="w-1/3 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold"
+              >
+                Back
+              </button>
+              <button
+                onClick={() => setStep(3)}
+                className="w-2/3 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors"
+              >
+                Next: Location Preference →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-4">
+            <h4 className="text-sm font-bold text-slate-800">
+              How do you prefer to volunteer?
+            </h4>
+            <div className="space-y-2">
+              {[
+                { id: 'hybrid', label: 'Hybrid (Both in-person and remote opportunities)', desc: 'Maximum flexibility' },
+                { id: 'in-person', label: 'In-Person Only', desc: 'Hands-on local service in your community' },
+                { id: 'remote', label: '100% Remote / Virtual', desc: 'Digital volunteering from anywhere' },
+              ].map(opt => (
+                <button
+                  key={opt.id}
+                  onClick={() => setRemotePref(opt.id as any)}
+                  className={`w-full p-3 rounded-xl text-left border transition-all ${
+                    remotePref === opt.id
+                      ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20'
+                      : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="text-xs font-bold text-slate-900">{opt.label}</div>
+                  <div className="text-[11px] text-slate-500">{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setStep(2)}
+                className="w-1/3 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold"
+              >
+                Back
+              </button>
+              <button
+                onClick={finishQuiz}
+                className="w-2/3 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-xl text-xs font-extrabold shadow-md hover:brightness-105"
+              >
+                ✨ Save & Recalculate AI Matches
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

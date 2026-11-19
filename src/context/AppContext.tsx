@@ -1,0 +1,636 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import confetti from 'canvas-confetti';
+import { 
+  VolunteerProfile, 
+  NGO, 
+  Opportunity, 
+  Application, 
+  ScheduleShift, 
+  Task, 
+  ParticipationRecord, 
+  FeedbackReview, 
+  Certificate,
+  TaskStatus
+} from '../types';
+import { 
+  initialVolunteerProfile, 
+  initialNGOs, 
+  initialOpportunities, 
+  initialScheduleShifts, 
+  initialTasks, 
+  initialParticipationHistory, 
+  initialReviews, 
+  initialCertificates, 
+  initialApplications 
+} from '../data/seedData';
+import { calculateCompatibilityScore } from '../utils/aiMatcher';
+
+interface ToastNotification {
+  id: string;
+  type: 'success' | 'info' | 'warning';
+  title: string;
+  message: string;
+}
+
+interface AppContextType {
+  // Personas & Navigation
+  userRole: 'volunteer' | 'ngo';
+  setUserRole: (role: 'volunteer' | 'ngo') => void;
+  activeTab: string;
+  setActiveTab: (tab: string) => void;
+  selectedNGOId: string;
+  setSelectedNGOId: (id: string) => void;
+  
+  // Data
+  volunteerProfile: VolunteerProfile;
+  updateVolunteerProfile: (updates: Partial<VolunteerProfile>) => void;
+  ngos: NGO[];
+  opportunities: Opportunity[];
+  addOpportunity: (opp: Omit<Opportunity, 'id' | 'createdAt' | 'spotsFilled' | 'status'>) => void;
+  updateOpportunity: (id: string, updates: Partial<Opportunity>) => void;
+  
+  applications: Application[];
+  applyToOpportunity: (oppId: string, notes: string, shiftId?: string) => boolean;
+  updateApplicationStatus: (appId: string, newStatus: Application['status']) => void;
+
+  scheduleShifts: ScheduleShift[];
+  checkInToShift: (shiftId: string) => void;
+  addShiftToCalendar: (opp: Opportunity, shiftId: string) => void;
+
+  tasks: Task[];
+  updateTaskStatus: (taskId: string, newStatus: TaskStatus) => void;
+  addTask: (task: Omit<Task, 'id'>) => void;
+  deleteTask: (taskId: string) => void;
+
+  participationHistory: ParticipationRecord[];
+  logVolunteerHours: (record: Omit<ParticipationRecord, 'id' | 'status'>) => void;
+  verifyVolunteerHours: (recordId: string) => void;
+
+  reviews: FeedbackReview[];
+  addReview: (review: Omit<FeedbackReview, 'id' | 'date'>) => void;
+
+  certificates: Certificate[];
+  generateCertificate: (recordId: string) => Certificate | null;
+  selectedCertificate: Certificate | null;
+  setSelectedCertificate: (cert: Certificate | null) => void;
+
+  // AI & Modals
+  aiAssistantOpen: boolean;
+  setAiAssistantOpen: (open: boolean) => void;
+  selectedOpportunityForModal: Opportunity | null;
+  setSelectedOpportunityForModal: (opp: Opportunity | null) => void;
+
+  // Notifications & Celebrations
+  toasts: ToastNotification[];
+  addToast: (toast: Omit<ToastNotification, 'id'>) => void;
+  removeToast: (id: string) => void;
+  triggerConfettiCelebration: () => void;
+  resetToDemoData: () => void;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Navigation & Role
+  const [userRole, setUserRole] = useState<'volunteer' | 'ngo'>(() => {
+    return (localStorage.getItem('vm_role') as 'volunteer' | 'ngo') || 'volunteer';
+  });
+  const [activeTab, setActiveTab] = useState<string>('opportunities');
+  const [selectedNGOId, setSelectedNGOId] = useState<string>('ngo-2'); // CodeForHope by default
+
+  // Data loaded from localStorage or seed
+  const [volunteerProfile, setVolunteerProfile] = useState<VolunteerProfile>(() => {
+    const saved = localStorage.getItem('vm_volunteer');
+    return saved ? JSON.parse(saved) : initialVolunteerProfile;
+  });
+
+  const [ngos] = useState<NGO[]>(() => {
+    const saved = localStorage.getItem('vm_ngos');
+    return saved ? JSON.parse(saved) : initialNGOs;
+  });
+
+  const [opportunities, setOpportunities] = useState<Opportunity[]>(() => {
+    const saved = localStorage.getItem('vm_opportunities');
+    return saved ? JSON.parse(saved) : initialOpportunities;
+  });
+
+  const [applications, setApplications] = useState<Application[]>(() => {
+    const saved = localStorage.getItem('vm_applications');
+    return saved ? JSON.parse(saved) : initialApplications;
+  });
+
+  const [scheduleShifts, setScheduleShifts] = useState<ScheduleShift[]>(() => {
+    const saved = localStorage.getItem('vm_schedule');
+    return saved ? JSON.parse(saved) : initialScheduleShifts;
+  });
+
+  const [tasks, setTasks] = useState<Task[]>(() => {
+    const saved = localStorage.getItem('vm_tasks');
+    return saved ? JSON.parse(saved) : initialTasks;
+  });
+
+  const [participationHistory, setParticipationHistory] = useState<ParticipationRecord[]>(() => {
+    const saved = localStorage.getItem('vm_history');
+    return saved ? JSON.parse(saved) : initialParticipationHistory;
+  });
+
+  const [reviews, setReviews] = useState<FeedbackReview[]>(() => {
+    const saved = localStorage.getItem('vm_reviews');
+    return saved ? JSON.parse(saved) : initialReviews;
+  });
+
+  const [certificates, setCertificates] = useState<Certificate[]>(() => {
+    const saved = localStorage.getItem('vm_certificates');
+    return saved ? JSON.parse(saved) : initialCertificates;
+  });
+
+  // UI state
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
+  const [selectedOpportunityForModal, setSelectedOpportunityForModal] = useState<Opportunity | null>(null);
+  const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
+  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+
+  // Synchronize storage
+  useEffect(() => {
+    localStorage.setItem('vm_role', userRole);
+  }, [userRole]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_volunteer', JSON.stringify(volunteerProfile));
+  }, [volunteerProfile]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_opportunities', JSON.stringify(opportunities));
+  }, [opportunities]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_applications', JSON.stringify(applications));
+  }, [applications]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_schedule', JSON.stringify(scheduleShifts));
+  }, [scheduleShifts]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_tasks', JSON.stringify(tasks));
+  }, [tasks]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_history', JSON.stringify(participationHistory));
+  }, [participationHistory]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_reviews', JSON.stringify(reviews));
+  }, [reviews]);
+
+  useEffect(() => {
+    localStorage.setItem('vm_certificates', JSON.stringify(certificates));
+  }, [certificates]);
+
+  // Toast Helper
+  const addToast = (toast: Omit<ToastNotification, 'id'>) => {
+    const id = Date.now().toString();
+    const newToast = { ...toast, id };
+    setToasts(prev => [...prev, newToast]);
+    setTimeout(() => {
+      setToasts(prev => prev.filter(t => t.id !== id));
+    }, 4500);
+  };
+
+  const removeToast = (id: string) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  };
+
+  const triggerConfettiCelebration = () => {
+    try {
+      confetti({
+        particleCount: 80,
+        spread: 70,
+        origin: { y: 0.6 }
+      });
+    } catch {
+      // fallback
+    }
+  };
+
+  const updateVolunteerProfile = (updates: Partial<VolunteerProfile>) => {
+    setVolunteerProfile(prev => {
+      const updated = { ...prev, ...updates };
+      return updated;
+    });
+    addToast({
+      type: 'success',
+      title: 'Profile Updated',
+      message: 'AI compatibility scores recalculated across all community opportunities!'
+    });
+  };
+
+  const addOpportunity = (newOppData: Omit<Opportunity, 'id' | 'createdAt' | 'spotsFilled' | 'status'>) => {
+    const newOpp: Opportunity = {
+      ...newOppData,
+      id: `opp-${Date.now()}`,
+      spotsFilled: 0,
+      status: 'open',
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+    setOpportunities(prev => [newOpp, ...prev]);
+    addToast({
+      type: 'success',
+      title: 'Opportunity Published',
+      message: `"${newOpp.title}" is now open for AI volunteer matching!`
+    });
+    triggerConfettiCelebration();
+  };
+
+  const updateOpportunity = (id: string, updates: Partial<Opportunity>) => {
+    setOpportunities(prev => prev.map(o => o.id === id ? { ...o, ...updates } : o));
+  };
+
+  const applyToOpportunity = (oppId: string, notes: string, shiftId?: string): boolean => {
+    const opp = opportunities.find(o => o.id === oppId);
+    if (!opp) return false;
+
+    // Check if already applied
+    const existing = applications.find(a => a.opportunityId === oppId && a.volunteerId === volunteerProfile.id);
+    if (existing) {
+      addToast({
+        type: 'warning',
+        title: 'Already Applied',
+        message: 'You have already submitted an application for this opportunity.'
+      });
+      return false;
+    }
+
+    const breakdown = calculateCompatibilityScore(volunteerProfile, opp);
+    const newApplication: Application = {
+      id: `app-${Date.now()}`,
+      opportunityId: opp.id,
+      opportunityTitle: opp.title,
+      volunteerId: volunteerProfile.id,
+      volunteerName: volunteerProfile.name,
+      volunteerAvatar: volunteerProfile.avatar,
+      volunteerEmail: volunteerProfile.email,
+      volunteerExperience: volunteerProfile.experienceLevel,
+      appliedAt: new Date().toISOString().split('T')[0],
+      status: 'accepted', // Auto-accepted for immediate interactive demo experience
+      notes: notes || 'Enthusiastic to contribute and support your community mission!',
+      matchScore: breakdown.overallScore,
+      matchBreakdown: breakdown,
+      assignedShiftId: shiftId || (opp.shifts[0]?.id)
+    };
+
+    setApplications(prev => [newApplication, ...prev]);
+
+    // Update spots count
+    setOpportunities(prev => prev.map(o => {
+      if (o.id === oppId) {
+        return { ...o, spotsFilled: Math.min(o.spotsTotal, o.spotsFilled + 1) };
+      }
+      return o;
+    }));
+
+    // If shift chosen, automatically add to volunteer schedule!
+    const targetShift = opp.shifts.find(s => s.id === (shiftId || opp.shifts[0]?.id)) || opp.shifts[0];
+    if (targetShift) {
+      const newShift: ScheduleShift = {
+        id: `sched-${Date.now()}`,
+        opportunityId: opp.id,
+        opportunityTitle: opp.title,
+        ngoName: opp.ngoName,
+        ngoLogo: opp.ngoLogo,
+        date: targetShift.date,
+        dayOfWeek: targetShift.dayOfWeek,
+        startTime: targetShift.startTime,
+        endTime: targetShift.endTime,
+        location: opp.address || opp.location,
+        locationType: opp.locationType,
+        status: 'upcoming',
+        supervisorNotes: targetShift.notes || `Coordinate with ${opp.ngoName} project manager.`
+      };
+      setScheduleShifts(prev => [newShift, ...prev]);
+    }
+
+    // Add a corresponding task
+    const newTask: Task = {
+      id: `task-${Date.now()}`,
+      opportunityId: opp.id,
+      opportunityTitle: opp.title,
+      title: `Attend volunteer onboarding & brief for ${opp.title}`,
+      description: `Review prerequisites and check in with ${opp.ngoName} coordinator.`,
+      assignedToVolunteerId: volunteerProfile.id,
+      assignedToVolunteerName: volunteerProfile.name,
+      assignedToVolunteerAvatar: volunteerProfile.avatar,
+      status: 'todo',
+      priority: 'high',
+      dueDate: opp.dateRange.start,
+      commentsCount: 0
+    };
+    setTasks(prev => [newTask, ...prev]);
+
+    triggerConfettiCelebration();
+    addToast({
+      type: 'success',
+      title: 'Application Accepted! (AI Match: ' + breakdown.overallScore + '%)',
+      message: `You're confirmed for "${opp.title}". Shift added to your schedule!`
+    });
+
+    return true;
+  };
+
+  const updateApplicationStatus = (appId: string, newStatus: Application['status']) => {
+    setApplications(prev => prev.map(a => a.id === appId ? { ...a, status: newStatus } : a));
+    addToast({
+      type: 'info',
+      title: 'Application Updated',
+      message: `Application marked as ${newStatus}.`
+    });
+  };
+
+  const checkInToShift = (shiftId: string) => {
+    const shift = scheduleShifts.find(s => s.id === shiftId);
+    if (!shift) return;
+
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    
+    // Mark checked in or complete
+    if (shift.status === 'upcoming') {
+      setScheduleShifts(prev => prev.map(s => {
+        if (s.id === shiftId) {
+          return {
+            ...s,
+            status: 'checked-in',
+            checkInTime: timeStr
+          };
+        }
+        return s;
+      }));
+      addToast({
+        type: 'success',
+        title: 'Checked In Successfully!',
+        message: `Welcome to ${shift.opportunityTitle} at ${timeStr}. Service hours are now tracking.`
+      });
+    } else if (shift.status === 'checked-in') {
+      // Complete and log hours
+      const loggedHours = 3.5;
+      setScheduleShifts(prev => prev.map(s => {
+        if (s.id === shiftId) {
+          return {
+            ...s,
+            status: 'completed',
+            checkOutTime: timeStr,
+            loggedHours
+          };
+        }
+        return s;
+      }));
+
+      // Log into participation history
+      const newHistory: ParticipationRecord = {
+        id: `hist-${Date.now()}`,
+        opportunityId: shift.opportunityId,
+        opportunityTitle: shift.opportunityTitle,
+        ngoName: shift.ngoName,
+        ngoCategory: 'Community Impact',
+        completedDate: shift.date,
+        hoursLogged: loggedHours,
+        status: 'verified',
+        role: 'Active Volunteer',
+        impactMetric: `Dedicated ${loggedHours} hours of direct community service`,
+        supervisorName: 'NGO Operations Supervisor',
+        certificateId: `cert-${Date.now().toString().slice(-4)}`
+      };
+      setParticipationHistory(prev => [newHistory, ...prev]);
+
+      // Update volunteer total verified hours
+      setVolunteerProfile(prev => ({
+        ...prev,
+        verifiedHours: Number((prev.verifiedHours + loggedHours).toFixed(1)),
+        completedProjectsCount: prev.completedProjectsCount + 1
+      }));
+
+      triggerConfettiCelebration();
+      addToast({
+        type: 'success',
+        title: 'Shift Completed & Hours Verified! 🎉',
+        message: `Logged ${loggedHours} verified hours for ${shift.ngoName}. Added to your Service Passport!`
+      });
+    }
+  };
+
+  const addShiftToCalendar = (opp: Opportunity, shiftId: string) => {
+    const targetShift = opp.shifts.find(s => s.id === shiftId) || opp.shifts[0];
+    if (!targetShift) return;
+
+    // Check if already in schedule
+    const exists = scheduleShifts.some(s => s.opportunityId === opp.id && s.date === targetShift.date);
+    if (exists) {
+      addToast({
+        type: 'warning',
+        title: 'Shift Already Scheduled',
+        message: 'This shift is already present in your active calendar.'
+      });
+      return;
+    }
+
+    const newShift: ScheduleShift = {
+      id: `sched-${Date.now()}`,
+      opportunityId: opp.id,
+      opportunityTitle: opp.title,
+      ngoName: opp.ngoName,
+      ngoLogo: opp.ngoLogo,
+      date: targetShift.date,
+      dayOfWeek: targetShift.dayOfWeek,
+      startTime: targetShift.startTime,
+      endTime: targetShift.endTime,
+      location: opp.address || opp.location,
+      locationType: opp.locationType,
+      status: 'upcoming',
+      supervisorNotes: targetShift.notes
+    };
+    setScheduleShifts(prev => [newShift, ...prev]);
+    addToast({
+      type: 'success',
+      title: 'Shift Added to Calendar',
+      message: `${targetShift.dayOfWeek} (${targetShift.startTime} - ${targetShift.endTime}) added!`
+    });
+  };
+
+  const updateTaskStatus = (taskId: string, newStatus: TaskStatus) => {
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
+    if (newStatus === 'done') {
+      triggerConfettiCelebration();
+      addToast({
+        type: 'success',
+        title: 'Task Completed! 🚀',
+        message: 'Great job completing your volunteer assignment milestone.'
+      });
+    }
+  };
+
+  const addTask = (taskData: Omit<Task, 'id'>) => {
+    const newTask: Task = {
+      ...taskData,
+      id: `task-${Date.now()}`
+    };
+    setTasks(prev => [newTask, ...prev]);
+    addToast({
+      type: 'success',
+      title: 'Task Created',
+      message: `"${newTask.title}" added to project board.`
+    });
+  };
+
+  const deleteTask = (taskId: string) => {
+    setTasks(prev => prev.filter(t => t.id !== taskId));
+    addToast({
+      type: 'info',
+      title: 'Task Removed',
+      message: 'Task was deleted from the board.'
+    });
+  };
+
+  const logVolunteerHours = (recordData: Omit<ParticipationRecord, 'id' | 'status'>) => {
+    const newRecord: ParticipationRecord = {
+      ...recordData,
+      id: `hist-${Date.now()}`,
+      status: 'verified',
+      certificateId: `cert-${Date.now().toString().slice(-4)}`
+    };
+    setParticipationHistory(prev => [newRecord, ...prev]);
+    setVolunteerProfile(prev => ({
+      ...prev,
+      verifiedHours: Number((prev.verifiedHours + recordData.hoursLogged).toFixed(1)),
+      completedProjectsCount: prev.completedProjectsCount + 1
+    }));
+    triggerConfettiCelebration();
+    addToast({
+      type: 'success',
+      title: 'Hours Logged & Verified! 🌟',
+      message: `Added ${recordData.hoursLogged} hours for ${recordData.opportunityTitle}.`
+    });
+  };
+
+  const verifyVolunteerHours = (recordId: string) => {
+    setParticipationHistory(prev => prev.map(r => r.id === recordId ? { ...r, status: 'verified' } : r));
+    addToast({
+      type: 'success',
+      title: 'Hours Confirmed by Coordinator',
+      message: 'Volunteer service record has been marked officially verified.'
+    });
+  };
+
+  const addReview = (reviewData: Omit<FeedbackReview, 'id' | 'date'>) => {
+    const newRev: FeedbackReview = {
+      ...reviewData,
+      id: `rev-${Date.now()}`,
+      date: new Date().toISOString().split('T')[0]
+    };
+    setReviews(prev => [newRev, ...prev]);
+    triggerConfettiCelebration();
+    addToast({
+      type: 'success',
+      title: 'Review & Feedback Submitted',
+      message: 'Thank you for rating your community service experience!'
+    });
+  };
+
+  const generateCertificate = (recordId: string): Certificate | null => {
+    const record = participationHistory.find(r => r.id === recordId);
+    if (!record) return null;
+
+    const cert: Certificate = {
+      id: `cert-${record.id}`,
+      verificationCode: `VM-VERIFIED-${Math.floor(100000 + Math.random() * 900000)}`,
+      volunteerName: volunteerProfile.name,
+      volunteerEmail: volunteerProfile.email,
+      ngoName: record.ngoName,
+      opportunityTitle: record.opportunityTitle,
+      category: record.ngoCategory,
+      hoursCompleted: record.hoursLogged,
+      issueDate: new Date().toISOString().split('T')[0],
+      completionDate: record.completedDate,
+      signatoryName: record.supervisorName || 'Executive Director of Impact',
+      signatoryTitle: 'Official Community Service Certifier'
+    };
+
+    setCertificates(prev => [cert, ...prev.filter(c => c.id !== cert.id)]);
+    setSelectedCertificate(cert);
+    return cert;
+  };
+
+  const resetToDemoData = () => {
+    localStorage.clear();
+    setVolunteerProfile(initialVolunteerProfile);
+    setOpportunities(initialOpportunities);
+    setApplications(initialApplications);
+    setScheduleShifts(initialScheduleShifts);
+    setTasks(initialTasks);
+    setParticipationHistory(initialParticipationHistory);
+    setReviews(initialReviews);
+    setCertificates(initialCertificates);
+    setUserRole('volunteer');
+    addToast({
+      type: 'info',
+      title: 'Demo Data Reset',
+      message: 'Restored fresh mock database and AI scoring scenarios.'
+    });
+  };
+
+  return (
+    <AppContext.Provider
+      value={{
+        userRole,
+        setUserRole,
+        activeTab,
+        setActiveTab,
+        selectedNGOId,
+        setSelectedNGOId,
+        volunteerProfile,
+        updateVolunteerProfile,
+        ngos,
+        opportunities,
+        addOpportunity,
+        updateOpportunity,
+        applications,
+        applyToOpportunity,
+        updateApplicationStatus,
+        scheduleShifts,
+        checkInToShift,
+        addShiftToCalendar,
+        tasks,
+        updateTaskStatus,
+        addTask,
+        deleteTask,
+        participationHistory,
+        logVolunteerHours,
+        verifyVolunteerHours,
+        reviews,
+        addReview,
+        certificates,
+        generateCertificate,
+        selectedCertificate,
+        setSelectedCertificate,
+        aiAssistantOpen,
+        setAiAssistantOpen,
+        selectedOpportunityForModal,
+        setSelectedOpportunityForModal,
+        toasts,
+        addToast,
+        removeToast,
+        triggerConfettiCelebration,
+        resetToDemoData,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp must be used within an AppProvider');
+  }
+  return context;
+};
