@@ -10,7 +10,8 @@ import {
   ParticipationRecord, 
   FeedbackReview, 
   Certificate,
-  TaskStatus
+  TaskStatus,
+  AuthUser
 } from '../types';
 import { 
   initialVolunteerProfile, 
@@ -24,6 +25,7 @@ import {
   initialApplications 
 } from '../data/seedData';
 import { calculateCompatibilityScore } from '../utils/aiMatcher';
+import { apiRequest, getAuthToken, setAuthToken } from '../utils/api';
 
 interface ToastNotification {
   id: string;
@@ -86,7 +88,45 @@ interface AppContextType {
   removeToast: (id: string) => void;
   triggerConfettiCelebration: () => void;
   resetToDemoData: () => void;
+
+  // Theme
+  theme: 'light' | 'dark';
+  setTheme: (theme: 'light' | 'dark') => void;
+  toggleTheme: () => void;
+
+  // Authentication & Backend Status
+  currentUser: AuthUser | null;
+  backendConnected: boolean;
+  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  register: (payload: { name: string; email: string; password: string; role: 'volunteer' | 'ngo' }) => Promise<{ ok: boolean; error?: string }>;
+  loginWithDemo: (role: 'volunteer' | 'ngo') => Promise<void>;
+  logout: () => Promise<void>;
 }
+
+interface StoredAccount extends AuthUser {
+  password: string;
+}
+
+const DEFAULT_ACCOUNTS: StoredAccount[] = [
+  {
+    id: initialVolunteerProfile.id,
+    name: initialVolunteerProfile.name,
+    email: initialVolunteerProfile.email,
+    password: 'volunteer123',
+    role: 'volunteer',
+    avatar: initialVolunteerProfile.avatar,
+    lastLoginAt: new Date().toISOString(),
+  },
+  {
+    id: 'ngo-pehchaan-coord',
+    name: `${initialNGOs[1]?.name || initialNGOs[0]?.name} Coordinator`,
+    email: 'coordinator@pehchaanstreetschool.org',
+    password: 'ngo123',
+    role: 'ngo',
+    avatar: initialNGOs[1]?.logo || initialNGOs[0]?.logo,
+    lastLoginAt: new Date().toISOString(),
+  },
+];
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -96,7 +136,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return (localStorage.getItem('vm_role') as 'volunteer' | 'ngo') || 'volunteer';
   });
   const [activeTab, setActiveTab] = useState<string>('opportunities');
-  const [selectedNGOId, setSelectedNGOId] = useState<string>('ngo-2'); // CodeForHope by default
+  const [selectedNGOId, setSelectedNGOId] = useState<string>(initialNGOs[1]?.id || initialNGOs[0]?.id);
+  const [backendConnected, setBackendConnected] = useState<boolean>(false);
 
   // Data loaded from localStorage or seed
   const [volunteerProfile, setVolunteerProfile] = useState<VolunteerProfile>(() => {
@@ -104,7 +145,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved ? JSON.parse(saved) : initialVolunteerProfile;
   });
 
-  const [ngos] = useState<NGO[]>(() => {
+  const [ngos, setNgos] = useState<NGO[]>(() => {
     const saved = localStorage.getItem('vm_ngos');
     return saved ? JSON.parse(saved) : initialNGOs;
   });
@@ -149,6 +190,114 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedOpportunityForModal, setSelectedOpportunityForModal] = useState<Opportunity | null>(null);
   const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('vm_theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+
+  // Authentication state
+  const [registeredAccounts, setRegisteredAccounts] = useState<StoredAccount[]>(() => {
+    const saved = localStorage.getItem('vm_registered_users');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch {
+        // ignore invalid JSON
+      }
+    }
+    return DEFAULT_ACCOUNTS;
+  });
+
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
+    const saved = localStorage.getItem('vm_auth_user');
+    if (saved) {
+      try {
+        return JSON.parse(saved) as AuthUser;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('vm_registered_users', JSON.stringify(registeredAccounts));
+  }, [registeredAccounts]);
+
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem('vm_auth_user', JSON.stringify(currentUser));
+    } else {
+      localStorage.removeItem('vm_auth_user');
+    }
+  }, [currentUser]);
+
+  // Hydrate live state from backend on mount
+  useEffect(() => {
+    let active = true;
+    async function hydrateFromBackend() {
+      const bootRes = await apiRequest<{
+        volunteerProfile: VolunteerProfile;
+        ngos: NGO[];
+        opportunities: Opportunity[];
+        applications: Application[];
+        scheduleShifts: ScheduleShift[];
+        tasks: Task[];
+        participationHistory: ParticipationRecord[];
+        reviews: FeedbackReview[];
+        certificates: Certificate[];
+      }>('/api/bootstrap');
+
+      if (!active) return;
+
+      if (bootRes.ok && bootRes.data) {
+        setBackendConnected(true);
+        setVolunteerProfile(bootRes.data.volunteerProfile);
+        setNgos(bootRes.data.ngos);
+        setOpportunities(bootRes.data.opportunities);
+        setApplications(bootRes.data.applications);
+        setScheduleShifts(bootRes.data.scheduleShifts);
+        setTasks(bootRes.data.tasks);
+        setParticipationHistory(bootRes.data.participationHistory);
+        setReviews(bootRes.data.reviews);
+        setCertificates(bootRes.data.certificates);
+
+        if (getAuthToken()) {
+          const meRes = await apiRequest<{ user: AuthUser }>('/api/auth/me');
+          if (!active) return;
+          if (meRes.ok && meRes.data?.user) {
+            setCurrentUser(meRes.data.user);
+            setUserRole(meRes.data.user.role);
+          } else if (meRes.status === 401) {
+            setAuthToken(null);
+            setCurrentUser(null);
+          }
+        }
+      } else {
+        setBackendConnected(false);
+      }
+    }
+
+    void hydrateFromBackend();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggleTheme = () => {
+    setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    localStorage.setItem('vm_theme', theme);
+  }, [theme]);
 
   // Synchronize storage
   useEffect(() => {
@@ -206,7 +355,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       confetti({
         particleCount: 80,
         spread: 70,
-        origin: { y: 0.6 }
+        origin: { y: 0.6 },
+        colors: ['#f472b6', '#fbcfe8', '#ec4899', '#fda4af', '#ffffff']
       });
     } catch {
       // fallback
@@ -217,6 +367,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setVolunteerProfile(prev => {
       const updated = { ...prev, ...updates };
       return updated;
+    });
+    void apiRequest('/api/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
     });
     addToast({
       type: 'success',
@@ -234,6 +388,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().split('T')[0]
     };
     setOpportunities(prev => [newOpp, ...prev]);
+    void apiRequest('/api/opportunities', {
+      method: 'POST',
+      body: JSON.stringify(newOpp),
+    });
     addToast({
       type: 'success',
       title: 'Opportunity Published',
@@ -244,6 +402,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateOpportunity = (id: string, updates: Partial<Opportunity>) => {
     setOpportunities(prev => prev.map(o => o.id === id ? { ...o, ...updates } : o));
+    void apiRequest(`/api/opportunities/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
   };
 
   const applyToOpportunity = (oppId: string, notes: string, shiftId?: string): boolean => {
@@ -291,8 +453,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // If shift chosen, automatically add to volunteer schedule!
     const targetShift = opp.shifts.find(s => s.id === (shiftId || opp.shifts[0]?.id)) || opp.shifts[0];
+    let newShift: ScheduleShift | undefined;
     if (targetShift) {
-      const newShift: ScheduleShift = {
+      newShift = {
         id: `sched-${Date.now()}`,
         opportunityId: opp.id,
         opportunityTitle: opp.title,
@@ -307,8 +470,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: 'upcoming',
         supervisorNotes: targetShift.notes || `Coordinate with ${opp.ngoName} project manager.`
       };
-      setScheduleShifts(prev => [newShift, ...prev]);
+      setScheduleShifts(prev => [newShift as ScheduleShift, ...prev]);
     }
+
+    void apiRequest('/api/applications', {
+      method: 'POST',
+      body: JSON.stringify({ application: newApplication, newShift }),
+    });
 
     // Add a corresponding task
     const newTask: Task = {
@@ -326,6 +494,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       commentsCount: 0
     };
     setTasks(prev => [newTask, ...prev]);
+    void apiRequest('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify(newTask),
+    });
 
     triggerConfettiCelebration();
     addToast({
@@ -339,6 +511,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateApplicationStatus = (appId: string, newStatus: Application['status']) => {
     setApplications(prev => prev.map(a => a.id === appId ? { ...a, status: newStatus } : a));
+    void apiRequest(`/api/applications/${appId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: newStatus }),
+    });
     addToast({
       type: 'info',
       title: 'Application Updated',
@@ -352,6 +528,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    void apiRequest('/api/schedule/checkin', {
+      method: 'POST',
+      body: JSON.stringify({ shiftId }),
+    });
     
     // Mark checked in or complete
     if (shift.status === 'upcoming') {
@@ -449,6 +630,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       supervisorNotes: targetShift.notes
     };
     setScheduleShifts(prev => [newShift, ...prev]);
+    void apiRequest('/api/schedule', {
+      method: 'POST',
+      body: JSON.stringify(newShift),
+    });
     addToast({
       type: 'success',
       title: 'Shift Added to Calendar',
@@ -458,6 +643,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateTaskStatus = (taskId: string, newStatus: TaskStatus) => {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
+    void apiRequest(`/api/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: newStatus }),
+    });
     if (newStatus === 'done') {
       triggerConfettiCelebration();
       addToast({
@@ -474,6 +663,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `task-${Date.now()}`
     };
     setTasks(prev => [newTask, ...prev]);
+    void apiRequest('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify(newTask),
+    });
     addToast({
       type: 'success',
       title: 'Task Created',
@@ -483,6 +676,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteTask = (taskId: string) => {
     setTasks(prev => prev.filter(t => t.id !== taskId));
+    void apiRequest(`/api/tasks/${taskId}`, { method: 'DELETE' });
     addToast({
       type: 'info',
       title: 'Task Removed',
@@ -503,6 +697,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       verifiedHours: Number((prev.verifiedHours + recordData.hoursLogged).toFixed(1)),
       completedProjectsCount: prev.completedProjectsCount + 1
     }));
+    void apiRequest('/api/participation', {
+      method: 'POST',
+      body: JSON.stringify(newRecord),
+    });
     triggerConfettiCelebration();
     addToast({
       type: 'success',
@@ -513,6 +711,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const verifyVolunteerHours = (recordId: string) => {
     setParticipationHistory(prev => prev.map(r => r.id === recordId ? { ...r, status: 'verified' } : r));
+    void apiRequest(`/api/participation/${recordId}/verify`, { method: 'PATCH' });
     addToast({
       type: 'success',
       title: 'Hours Confirmed by Coordinator',
@@ -527,6 +726,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: new Date().toISOString().split('T')[0]
     };
     setReviews(prev => [newRev, ...prev]);
+    void apiRequest('/api/reviews', {
+      method: 'POST',
+      body: JSON.stringify(newRev),
+    });
     triggerConfettiCelebration();
     addToast({
       type: 'success',
@@ -556,11 +759,205 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setCertificates(prev => [cert, ...prev.filter(c => c.id !== cert.id)]);
     setSelectedCertificate(cert);
+    void apiRequest('/api/certificates', {
+      method: 'POST',
+      body: JSON.stringify(cert),
+    });
     return cert;
+  };
+
+  const applySignedInSession = (user: AuthUser) => {
+    setCurrentUser(user);
+    setUserRole(user.role);
+    if (user.role === 'ngo') {
+      setActiveTab('ngo-hub');
+    } else {
+      setActiveTab('opportunities');
+      setVolunteerProfile(prev => ({
+        ...prev,
+        name: user.name,
+        email: user.email,
+        avatar: user.avatar || prev.avatar,
+      }));
+    }
+  };
+
+  const login = async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
+    const res = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+
+    if (res.ok && res.data) {
+      setBackendConnected(true);
+      setAuthToken(res.data.token);
+      applySignedInSession(res.data.user);
+      addToast({
+        type: 'success',
+        title: `Welcome back, ${res.data.user.name}!`,
+        message: `Signed in via backend as ${res.data.user.role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'}.`
+      });
+      return { ok: true };
+    }
+
+    if (!res.networkError) {
+      return { ok: false, error: res.error || 'Invalid email or password.' };
+    }
+
+    // Fallback when static site runs without backend
+    const normalizedEmail = email.trim().toLowerCase();
+    const match = registeredAccounts.find(
+      acc => acc.email.toLowerCase() === normalizedEmail && acc.password === password
+    );
+
+    if (!match) {
+      return { ok: false, error: 'Invalid email or password. Try the demo credentials or create a new account.' };
+    }
+
+    const sessionUser: AuthUser = {
+      id: match.id,
+      name: match.name,
+      email: match.email,
+      role: match.role,
+      avatar: match.avatar,
+      lastLoginAt: new Date().toISOString(),
+    };
+
+    applySignedInSession(sessionUser);
+    addToast({
+      type: 'success',
+      title: `Welcome back, ${sessionUser.name}!`,
+      message: `Signed in as ${sessionUser.role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'}.`
+    });
+    return { ok: true };
+  };
+
+  const register = async (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: 'volunteer' | 'ngo';
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const res = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok && res.data) {
+      setBackendConnected(true);
+      setAuthToken(res.data.token);
+      applySignedInSession(res.data.user);
+      triggerConfettiCelebration();
+      addToast({
+        type: 'success',
+        title: 'Account Created & Signed In!',
+        message: `Welcome to VolunteerMatch AI, ${res.data.user.name}.`
+      });
+      return { ok: true };
+    }
+
+    if (!res.networkError) {
+      return { ok: false, error: res.error || 'Could not create account.' };
+    }
+
+    const trimmedName = payload.name.trim();
+    const normalizedEmail = payload.email.trim().toLowerCase();
+
+    if (!trimmedName) {
+      return { ok: false, error: 'Please enter your full name.' };
+    }
+    if (!normalizedEmail.includes('@')) {
+      return { ok: false, error: 'Please enter a valid email address.' };
+    }
+    if (payload.password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
+    }
+    if (registeredAccounts.some(acc => acc.email.toLowerCase() === normalizedEmail)) {
+      return { ok: false, error: 'An account with this email already exists. Please sign in instead.' };
+    }
+
+    const newAccount: StoredAccount = {
+      id: `user-${Date.now()}`,
+      name: trimmedName,
+      email: normalizedEmail,
+      password: payload.password,
+      role: payload.role,
+      avatar:
+        payload.role === 'ngo'
+          ? initialNGOs[0]?.logo
+          : initialVolunteerProfile.avatar,
+      lastLoginAt: new Date().toISOString(),
+    };
+
+    setRegisteredAccounts(prev => [newAccount, ...prev]);
+
+    const { password: _pwd, ...sessionUser } = newAccount;
+    void _pwd;
+    applySignedInSession(sessionUser);
+    triggerConfettiCelebration();
+    addToast({
+      type: 'success',
+      title: 'Account Created & Signed In!',
+      message: `Welcome to VolunteerMatch AI, ${trimmedName}.`
+    });
+    return { ok: true };
+  };
+
+  const loginWithDemo = async (role: 'volunteer' | 'ngo') => {
+    const res = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/demo', {
+      method: 'POST',
+      body: JSON.stringify({ role }),
+    });
+
+    if (res.ok && res.data) {
+      setBackendConnected(true);
+      setAuthToken(res.data.token);
+      applySignedInSession(res.data.user);
+      addToast({
+        type: 'success',
+        title: `Signed in as ${res.data.user.name}`,
+        message: `Live ${role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'} session active.`
+      });
+      return;
+    }
+
+    const account = registeredAccounts.find(acc => acc.role === role) || DEFAULT_ACCOUNTS[role === 'ngo' ? 1 : 0];
+    const sessionUser: AuthUser = {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      role: account.role,
+      avatar: account.avatar,
+      lastLoginAt: new Date().toISOString(),
+    };
+    applySignedInSession(sessionUser);
+    addToast({
+      type: 'success',
+      title: `Signed in as ${sessionUser.name}`,
+      message: `Live ${role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'} session active.`
+    });
+  };
+
+  const logout = async () => {
+    await apiRequest('/api/auth/logout', { method: 'POST' });
+    setAuthToken(null);
+    setCurrentUser(null);
+    setAiAssistantOpen(false);
+    addToast({
+      type: 'info',
+      title: 'Signed Out',
+      message: 'You have been securely logged out.'
+    });
   };
 
   const resetToDemoData = () => {
     localStorage.clear();
+    localStorage.setItem('vm_theme', theme);
+    localStorage.setItem('vm_registered_users', JSON.stringify(registeredAccounts));
+    if (currentUser) {
+      localStorage.setItem('vm_auth_user', JSON.stringify(currentUser));
+    }
+    void apiRequest('/api/reset', { method: 'POST' });
     setVolunteerProfile(initialVolunteerProfile);
     setOpportunities(initialOpportunities);
     setApplications(initialApplications);
@@ -620,6 +1017,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         removeToast,
         triggerConfettiCelebration,
         resetToDemoData,
+        theme,
+        setTheme,
+        toggleTheme,
+        currentUser,
+        backendConnected,
+        login,
+        register,
+        loginWithDemo,
+        logout,
       }}
     >
       {children}

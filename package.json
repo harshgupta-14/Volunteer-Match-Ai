@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node server/index.mjs",
     "start": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

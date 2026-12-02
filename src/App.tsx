@@ -11,6 +11,7 @@ import { OpportunityDetailModal } from './components/OpportunityDetailModal';
 import { ProfileModal } from './components/ProfileModal';
 import { AIAssistantDrawer } from './components/AIAssistantDrawer';
 import { ToastContainer } from './components/ToastContainer';
+import { LoginPage } from './components/LoginPage';
 import { Opportunity } from './types';
 import { 
   Heart, 
@@ -18,13 +19,22 @@ import {
 } from 'lucide-react';
 
 const MainApp: React.FC = () => {
-  const { activeTab, setActiveTab } = useApp();
+  const { activeTab, setActiveTab, currentUser } = useApp();
   
   const [selectedOpportunity, setSelectedOpportunity] = useState<Opportunity | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
+  if (!currentUser) {
+    return (
+      <>
+        <LoginPage />
+        <ToastContainer />
+      </>
+    );
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+    <div className="min-h-screen flex flex-col bg-[#fff0f5] dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Sticky Navigation */}
       <Navbar onOpenProfile={() => setIsProfileModalOpen(true)} />
 
@@ -69,7 +79,7 @@ const MainApp: React.FC = () => {
       <ToastContainer />
 
       {/* Modern Footer */}
-      <footer className="mt-auto bg-slate-900 text-slate-400 text-xs border-t border-slate-800">
+      <footer className="mt-auto bg-[#ffe4ee] dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-xs border-t border-pink-200 dark:border-slate-800 transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
             <div className="space-y-3 md:col-span-1">
@@ -77,35 +87,35 @@ const MainApp: React.FC = () => {
                 <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md">
                   <Heart className="w-4 h-4 fill-white" />
                 </div>
-                <span className="text-base font-extrabold text-white tracking-tight">
-                  VolunteerMatch <span className="text-emerald-400">AI</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                  VolunteerMatch <span className="text-emerald-600 dark:text-emerald-400">AI</span>
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 Empowering volunteers and community non-profits through precision AI skill matching, schedule coordination, and verifiable digital service passports.
               </p>
             </div>
 
             <div>
-              <h4 className="text-white font-bold text-xs uppercase tracking-wider mb-3">Platform Navigation</h4>
+              <h4 className="text-slate-900 dark:text-white font-bold text-xs uppercase tracking-wider mb-3">Platform Navigation</h4>
               <ul className="space-y-2 text-[11px]">
                 <li>
-                  <button onClick={() => setActiveTab('opportunities')} className="hover:text-white transition-colors">
+                  <button onClick={() => setActiveTab('opportunities')} className="hover:text-slate-900 dark:hover:text-white transition-colors">
                     🔍 AI Opportunity Matcher
                   </button>
                 </li>
                 <li>
-                  <button onClick={() => setActiveTab('schedule')} className="hover:text-white transition-colors">
+                  <button onClick={() => setActiveTab('schedule')} className="hover:text-slate-900 dark:hover:text-white transition-colors">
                     📅 Volunteer Shift Calendar & iCal
                   </button>
                 </li>
                 <li>
-                  <button onClick={() => setActiveTab('tasks')} className="hover:text-white transition-colors">
+                  <button onClick={() => setActiveTab('tasks')} className="hover:text-slate-900 dark:hover:text-white transition-colors">
                     📋 Project Kanban Task Board
                   </button>
                 </li>
                 <li>
-                  <button onClick={() => setActiveTab('passport')} className="hover:text-white transition-colors">
+                  <button onClick={() => setActiveTab('passport')} className="hover:text-slate-900 dark:hover:text-white transition-colors">
                     🎖️ Service Passport & Certificates
                   </button>
                 </li>
@@ -113,20 +123,20 @@ const MainApp: React.FC = () => {
             </div>
 
             <div>
-              <h4 className="text-white font-bold text-xs uppercase tracking-wider mb-3">Community Hub</h4>
+              <h4 className="text-slate-900 dark:text-white font-bold text-xs uppercase tracking-wider mb-3">Community Hub</h4>
               <ul className="space-y-2 text-[11px]">
                 <li>
-                  <button onClick={() => setActiveTab('ngo-hub')} className="hover:text-white transition-colors">
+                  <button onClick={() => setActiveTab('ngo-hub')} className="hover:text-slate-900 dark:hover:text-white transition-colors">
                     🏢 NGO Coordinator Dashboard
                   </button>
                 </li>
                 <li>
-                  <button onClick={() => setActiveTab('reviews')} className="hover:text-white transition-colors">
+                  <button onClick={() => setActiveTab('reviews')} className="hover:text-slate-900 dark:hover:text-white transition-colors">
                     ⭐ Feedback & Endorsements
                   </button>
                 </li>
                 <li>
-                  <button onClick={() => setIsProfileModalOpen(true)} className="hover:text-white transition-colors">
+                  <button onClick={() => setIsProfileModalOpen(true)} className="hover:text-slate-900 dark:hover:text-white transition-colors">
                     ⚙️ AI Compatibility Calibration
                   </button>
                 </li>
@@ -134,18 +144,18 @@ const MainApp: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <h4 className="text-white font-bold text-xs uppercase tracking-wider mb-3">AI Matching Criteria</h4>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <h4 className="text-slate-900 dark:text-white font-bold text-xs uppercase tracking-wider mb-3">AI Matching Criteria</h4>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 Multi-factor compatibility calculation: 35% Skills Synergy, 25% Cause Alignment, 20% Availability Schedule, 10% Experience Level, and 10% Location Flexibility.
               </p>
-              <div className="inline-flex items-center gap-1.5 text-[10px] text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-1 rounded-md border border-emerald-800">
+              <div className="inline-flex items-center gap-1.5 text-[10px] text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-md border border-emerald-200 dark:border-emerald-800">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Verified Non-Profit Data</span>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
+          <div className="pt-6 border-t border-slate-200 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
             <div>
               © 2026 VolunteerMatch AI. Built for social good and volunteer empowerment.
             </div>

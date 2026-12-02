@@ -87,12 +87,12 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto border border-slate-100 p-6 sm:p-8 relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 dark:bg-black/75 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto border border-slate-100 dark:border-slate-800 p-6 sm:p-8 relative">
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors"
+          className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
@@ -103,8 +103,8 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
             <Sliders className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Volunteer Profile & AI Preferences</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white">Volunteer Profile & AI Preferences</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Changes instantly update compatibility scores and recommendation rankings across the platform.
             </p>
           </div>
@@ -113,58 +113,58 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
         <form onSubmit={handleSave} className="space-y-6">
           {/* Identity & Basic Info */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Personal Information</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Personal Information</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Full Name</label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Email</label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Short Bio & Mission</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Short Bio & Mission</label>
               <textarea
                 rows={2}
                 value={bio}
                 onChange={e => setBio(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500"
+                className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Location (City, State)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Location (City, State)</label>
                 <input
                   type="text"
                   value={location}
                   onChange={e => setLocation(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Service Format</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Service Format</label>
                 <select
                   value={remotePref}
                   onChange={e => setRemotePref(e.target.value as any)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500"
                 >
                   <option value="hybrid">Hybrid (Both)</option>
                   <option value="in-person">In-Person Only</option>
@@ -174,11 +174,11 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Experience Level</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Experience Level</label>
                 <select
                   value={experienceLevel}
                   onChange={e => setExperienceLevel(e.target.value as ExperienceLevel)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500"
                 >
                   <option value="Beginner">Beginner (1st time)</option>
                   <option value="Intermediate">Intermediate (1-2 yrs)</option>
@@ -190,15 +190,15 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
           </div>
 
           {/* Skills Tag Cloud */}
-          <div className="space-y-2 pt-2 border-t border-slate-100">
+          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Skills & Talents ({selectedSkills.length} selected)
               </h3>
-              <span className="text-[11px] text-emerald-600 font-semibold">35% of AI score</span>
+              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">35% of AI score</span>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1 bg-slate-50 rounded-xl border border-slate-100">
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-700/70">
               {ALL_SKILLS_LIST.map(skill => {
                 const active = selectedSkills.includes(skill);
                 return (
@@ -209,7 +209,7 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
                     className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all ${
                       active
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                     }`}
                   >
                     {active ? '✓ ' : '+ '}
@@ -226,12 +226,12 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
                 placeholder="Add other skill (e.g. CPR Certified, Video Editing)..."
                 value={newCustomSkill}
                 onChange={e => setNewCustomSkill(e.target.value)}
-                className="flex-1 text-xs p-2 rounded-xl border border-slate-200"
+                className="flex-1 text-xs p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
               />
               <button
                 type="button"
                 onClick={handleAddCustomSkill}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold"
+                className="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold"
               >
                 + Add
               </button>
@@ -239,15 +239,15 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
           </div>
 
           {/* Causes & Passions */}
-          <div className="space-y-2 pt-2 border-t border-slate-100">
+          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Causes & Passions ({selectedInterests.length} selected)
               </h3>
-              <span className="text-[11px] text-teal-600 font-semibold">25% of AI score</span>
+              <span className="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">25% of AI score</span>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 p-1 bg-slate-50 rounded-xl border border-slate-100">
+            <div className="flex flex-wrap gap-1.5 p-1 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-700/70">
               {ALL_CAUSES_LIST.map(cause => {
                 const active = selectedInterests.includes(cause);
                 return (
@@ -258,7 +258,7 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
                     className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all ${
                       active
                         ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                     }`}
                   >
                     {active ? '✓ ' : '+ '}
@@ -270,17 +270,17 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
           </div>
 
           {/* Availability Matrix */}
-          <div className="space-y-3 pt-2 border-t border-slate-100">
+          <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Availability & Commitment
               </h3>
-              <span className="text-[11px] text-indigo-600 font-semibold">20% of AI score</span>
+              <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">20% of AI score</span>
             </div>
 
             {/* Available Days */}
             <div>
-              <span className="text-[11px] font-bold text-slate-600 block mb-1">Available Days:</span>
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Available Days:</span>
               <div className="flex flex-wrap gap-1.5">
                 {daysList.map(day => {
                   const active = selectedDays.includes(day);
@@ -292,7 +292,7 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
                       className={`text-xs px-2.5 py-1 rounded-lg border font-semibold transition-all ${
                         active
                           ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white text-slate-700 border-slate-200'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                       }`}
                     >
                       {day.slice(0, 3)}
@@ -305,7 +305,7 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
             {/* Time Slots & Weekly Hours */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <span className="text-[11px] font-bold text-slate-600 block mb-1">Preferred Time Slots:</span>
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Preferred Time Slots:</span>
                 <div className="flex flex-wrap gap-1.5">
                   {slotsList.map(slot => {
                     const active = selectedSlots.includes(slot);
@@ -317,7 +317,7 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
                         className={`text-xs px-2.5 py-1 rounded-lg border font-semibold transition-all ${
                           active
                             ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-slate-700 border-slate-200'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                         }`}
                       >
                         {slot}
@@ -328,25 +328,25 @@ export const ProfileModal: React.FC<Props> = ({ onClose }) => {
               </div>
 
               <div>
-                <span className="text-[11px] font-bold text-slate-600 block mb-1">Target Hours / Week:</span>
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Target Hours / Week:</span>
                 <input
                   type="number"
                   min="1"
                   max="40"
                   value={hoursPerWeek}
                   onChange={e => setHoursPerWeek(Number(e.target.value))}
-                  className="w-full text-xs p-2 rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-emerald-500"
+                  className="w-full text-xs p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             </div>
           </div>
 
           {/* Action buttons */}
-          <div className="flex gap-2 pt-4 border-t border-slate-200">
+          <div className="flex gap-2 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="w-1/3 py-3 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200"
+              className="w-1/3 py-3 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700"
             >
               Cancel
             </button>

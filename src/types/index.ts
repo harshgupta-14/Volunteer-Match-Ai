@@ -25,7 +25,8 @@ export interface VolunteerProfile {
   email: string;
   avatar: string;
   bio: string;
-  location: string;
+  location: string; // e.g. "South Delhi, New Delhi"
+  state?: string;
   travelRadiusKm: number;
   remotePreference: 'in-person' | 'remote' | 'hybrid' | 'any';
   skills: string[];
@@ -52,8 +53,11 @@ export interface NGO {
   logo: string;
   mission: string;
   category: string;
-  location: string;
+  location: string; // e.g. "Sarita Vihar, New Delhi"
+  region?: string; // "Delhi NCR"
   verified: boolean;
+  darpanId?: string; // NITI Aayog NGO Darpan Registration
+  taxExemption?: string; // e.g. "80G & 12A Certified"
   contactEmail: string;
   phone: string;
   website: string;
@@ -67,8 +71,8 @@ export interface ShiftSchedule {
   id: string;
   date: string; // YYYY-MM-DD
   dayOfWeek: DayOfWeek;
-  startTime: string; // e.g. "09:00 AM"
-  endTime: string;   // e.g. "01:00 PM"
+  startTime: string; // e.g. "08:30 AM IST"
+  endTime: string;   // e.g. "12:00 PM IST"
   capacity: number;
   enrolled: number;
   notes?: string;
@@ -84,9 +88,10 @@ export interface Opportunity {
   description: string;
   category: string;
   causes: string[];
-  location: string;
+  location: string; // e.g. "Yamuna Bank, East Delhi"
   locationType: LocationType;
   address: string;
+  metroStation?: string; // Nearest Delhi Metro station (very helpful in Delhi NCR!)
   requiredSkills: string[];
   preferredSkills: string[];
   requiredExperience: ExperienceLevel | 'Any';
@@ -213,4 +218,14 @@ export interface Certificate {
   completionDate: string;
   signatoryName: string;
   signatoryTitle: string;
+  organizationRegistration?: string; // e.g. "NITI Aayog Darpan: DL/2018/019842"
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'volunteer' | 'ngo';
+  avatar?: string;
+  lastLoginAt: string;
 }

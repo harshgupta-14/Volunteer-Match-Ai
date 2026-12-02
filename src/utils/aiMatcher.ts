@@ -1,9 +1,9 @@
-import { 
-  VolunteerProfile, 
-  Opportunity, 
-  CompatibilityScoreBreakdown, 
-  ExperienceLevel, 
-  TimeSlot 
+import {
+  VolunteerProfile,
+  Opportunity,
+  CompatibilityScoreBreakdown,
+  ExperienceLevel,
+  TimeSlot
 } from '../types';
 
 const EXPERIENCE_WEIGHTS: Record<ExperienceLevel, number> = {
@@ -216,7 +216,7 @@ export function searchOpportunitiesAI(
     const breakdown = calculateCompatibilityScore(volunteer, opp);
     let boost = 0;
     const oppString = `${opp.title} ${opp.description} ${opp.category} ${opp.causes.join(' ')} ${opp.requiredSkills.join(' ')} ${opp.location} ${opp.locationType}`.toLowerCase();
-    
+
     const words = q.split(/\s+/).filter(w => w.length > 2);
     let matchedWords = 0;
     words.forEach(w => {
