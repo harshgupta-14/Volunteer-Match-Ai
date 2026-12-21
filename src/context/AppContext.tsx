@@ -103,31 +103,6 @@ interface AppContextType {
   logout: () => Promise<void>;
 }
 
-interface StoredAccount extends AuthUser {
-  password: string;
-}
-
-const DEFAULT_ACCOUNTS: StoredAccount[] = [
-  {
-    id: initialVolunteerProfile.id,
-    name: initialVolunteerProfile.name,
-    email: initialVolunteerProfile.email,
-    password: 'volunteer123',
-    role: 'volunteer',
-    avatar: initialVolunteerProfile.avatar,
-    lastLoginAt: new Date().toISOString(),
-  },
-  {
-    id: 'ngo-pehchaan-coord',
-    name: `${initialNGOs[1]?.name || initialNGOs[0]?.name} Coordinator`,
-    email: 'coordinator@pehchaanstreetschool.org',
-    password: 'ngo123',
-    role: 'ngo',
-    avatar: initialNGOs[1]?.logo || initialNGOs[0]?.logo,
-    lastLoginAt: new Date().toISOString(),
-  },
-];
-
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -196,42 +171,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   // Authentication state
-  const [registeredAccounts, setRegisteredAccounts] = useState<StoredAccount[]>(() => {
-    const saved = localStorage.getItem('vm_registered_users');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      } catch {
-        // ignore invalid JSON
-      }
-    }
-    return DEFAULT_ACCOUNTS;
-  });
-
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
-    const saved = localStorage.getItem('vm_auth_user');
-    if (saved) {
-      try {
-        return JSON.parse(saved) as AuthUser;
-      } catch {
-        return null;
-      }
-    }
     return null;
   });
 
   useEffect(() => {
-    localStorage.setItem('vm_registered_users', JSON.stringify(registeredAccounts));
-  }, [registeredAccounts]);
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem('vm_auth_user', JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem('vm_auth_user');
-    }
-  }, [currentUser]);
+    // Remove credentials and cached sessions from the former browser-only auth flow.
+    localStorage.removeItem('vm_registered_users');
+    localStorage.removeItem('vm_auth_user');
+  }, []);
 
   // Hydrate live state from backend on mount
   useEffect(() => {
@@ -800,36 +748,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: true };
     }
 
-    if (!res.networkError) {
-      return { ok: false, error: res.error || 'Invalid email or password.' };
-    }
-
-    // Fallback when static site runs without backend
-    const normalizedEmail = email.trim().toLowerCase();
-    const match = registeredAccounts.find(
-      acc => acc.email.toLowerCase() === normalizedEmail && acc.password === password
-    );
-
-    if (!match) {
-      return { ok: false, error: 'Invalid email or password. Try the demo credentials or create a new account.' };
-    }
-
-    const sessionUser: AuthUser = {
-      id: match.id,
-      name: match.name,
-      email: match.email,
-      role: match.role,
-      avatar: match.avatar,
-      lastLoginAt: new Date().toISOString(),
-    };
-
-    applySignedInSession(sessionUser);
-    addToast({
-      type: 'success',
-      title: `Welcome back, ${sessionUser.name}!`,
-      message: `Signed in as ${sessionUser.role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'}.`
-    });
-    return { ok: true };
+    if (res.networkError) setBackendConnected(false);
+    return { ok: false, error: res.error || 'Could not sign in. Check that the backend is running.' };
   };
 
   const register = async (payload: {
@@ -856,51 +776,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: true };
     }
 
-    if (!res.networkError) {
-      return { ok: false, error: res.error || 'Could not create account.' };
-    }
-
-    const trimmedName = payload.name.trim();
-    const normalizedEmail = payload.email.trim().toLowerCase();
-
-    if (!trimmedName) {
-      return { ok: false, error: 'Please enter your full name.' };
-    }
-    if (!normalizedEmail.includes('@')) {
-      return { ok: false, error: 'Please enter a valid email address.' };
-    }
-    if (payload.password.length < 6) {
-      return { ok: false, error: 'Password must be at least 6 characters.' };
-    }
-    if (registeredAccounts.some(acc => acc.email.toLowerCase() === normalizedEmail)) {
-      return { ok: false, error: 'An account with this email already exists. Please sign in instead.' };
-    }
-
-    const newAccount: StoredAccount = {
-      id: `user-${Date.now()}`,
-      name: trimmedName,
-      email: normalizedEmail,
-      password: payload.password,
-      role: payload.role,
-      avatar:
-        payload.role === 'ngo'
-          ? initialNGOs[0]?.logo
-          : initialVolunteerProfile.avatar,
-      lastLoginAt: new Date().toISOString(),
-    };
-
-    setRegisteredAccounts(prev => [newAccount, ...prev]);
-
-    const { password: _pwd, ...sessionUser } = newAccount;
-    void _pwd;
-    applySignedInSession(sessionUser);
-    triggerConfettiCelebration();
-    addToast({
-      type: 'success',
-      title: 'Account Created & Signed In!',
-      message: `Welcome to VolunteerMatch AI, ${trimmedName}.`
-    });
-    return { ok: true };
+    if (res.networkError) setBackendConnected(false);
+    return { ok: false, error: res.error || 'Could not create account. Check that the backend is running.' };
   };
 
   const loginWithDemo = async (role: 'volunteer' | 'ngo') => {
@@ -921,20 +798,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    const account = registeredAccounts.find(acc => acc.role === role) || DEFAULT_ACCOUNTS[role === 'ngo' ? 1 : 0];
-    const sessionUser: AuthUser = {
-      id: account.id,
-      name: account.name,
-      email: account.email,
-      role: account.role,
-      avatar: account.avatar,
-      lastLoginAt: new Date().toISOString(),
-    };
-    applySignedInSession(sessionUser);
+    setBackendConnected(false);
     addToast({
-      type: 'success',
-      title: `Signed in as ${sessionUser.name}`,
-      message: `Live ${role === 'ngo' ? 'NGO Coordinator' : 'Volunteer'} session active.`
+      type: 'warning',
+      title: 'Backend unavailable',
+      message: res.error || 'Start the backend API and try again.'
     });
   };
 
@@ -953,10 +821,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetToDemoData = () => {
     localStorage.clear();
     localStorage.setItem('vm_theme', theme);
-    localStorage.setItem('vm_registered_users', JSON.stringify(registeredAccounts));
-    if (currentUser) {
-      localStorage.setItem('vm_auth_user', JSON.stringify(currentUser));
-    }
     void apiRequest('/api/reset', { method: 'POST' });
     setVolunteerProfile(initialVolunteerProfile);
     setOpportunities(initialOpportunities);

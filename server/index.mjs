@@ -1,10 +1,51 @@
 import http from 'node:http';
-import { URL } from 'node:url';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, URL } from 'node:url';
 import { ensureDb, readDb, writeDb, resetDbData } from './db.mjs';
 import { hashPassword, verifyPassword, signToken, verifyToken } from './auth.mjs';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const PORT = Number(process.env.PORT || 4000);
 const revokedTokens = new Set();
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function tryServeStatic(req, res, pathname) {
+  if (req.method !== 'GET' || pathname.startsWith('/api/')) return false;
+  if (!fs.existsSync(DIST_DIR)) return false;
+
+  const safeRel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  let targetPath = path.resolve(DIST_DIR, safeRel);
+  if (!targetPath.startsWith(DIST_DIR)) return false;
+
+  if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
+    targetPath = path.join(DIST_DIR, 'index.html');
+  }
+  if (!fs.existsSync(targetPath)) return false;
+
+  const ext = path.extname(targetPath).toLowerCase();
+  res.writeHead(200, {
+    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+  });
+  fs.createReadStream(targetPath).pipe(res);
+  return true;
+}
 
 ensureDb();
 
@@ -494,6 +535,10 @@ const server = http.createServer(async (req, res) => {
       db.reviews.unshift(newReview);
       writeDb(db);
       sendJson(res, 201, { review: newReview, reviews: db.reviews });
+      return;
+    }
+
+    if (tryServeStatic(req, res, pathname)) {
       return;
     }
 

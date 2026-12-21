@@ -1,5 +1,7 @@
 export const AUTH_TOKEN_KEY = 'vm_auth_token';
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
 export function getAuthToken(): string | null {
   return localStorage.getItem(AUTH_TOKEN_KEY);
 }
@@ -27,18 +29,29 @@ export async function apiRequest<T>(
   }
 
   try {
-    const res = await fetch(path, {
+    const res = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers,
     });
     const text = await res.text();
-    const json = text ? JSON.parse(text) : {};
+    let json: Record<string, unknown> = {};
+    if (text) {
+      try {
+        json = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        return {
+          ok: false,
+          status: res.status,
+          error: 'The API returned an invalid response. Check that VITE_API_URL points to the backend.',
+        };
+      }
+    }
 
     if (!res.ok) {
       return {
         ok: false,
         status: res.status,
-        error: json.error || `Request failed (${res.status})`,
+        error: typeof json.error === 'string' ? json.error : `Request failed (${res.status})`,
       };
     }
 

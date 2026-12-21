@@ -1,32 +1,16 @@
-# React + TypeScript + Vite
+# VolunteerMatch AI
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Volunteer matching frontend and its Node.js API.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Run `run.bat` to start the API on port 4000 and Vite on port 5173. Vite proxies `/api` requests to the API during local development. Alternatively, run `npm run server` and `npm run dev` in separate terminals.
 
-## React Compiler
+The API creates `server/data/db.json` and its signing secret on first start. Demo accounts:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Volunteer: `aarav.sharma@example.in` / `volunteer123`
+- NGO coordinator: `coordinator@pehchaanstreetschool.org` / `ngo123`
 
-## Expanding the Oxlint configuration
+## Deploy separately
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Deploy the Node API as a persistent service and deploy the Vite app as a static site. Configure `VITE_API_URL` to the backend's public origin when building the frontend (for example, `https://api.example.com`). The backend must allow browser CORS requests from the frontend origin. Set a stable `AUTH_SECRET` on the backend so signed-in sessions remain valid across restarts. The backend stores app data in a local JSON file, so deploy it on a host with persistent storage.
