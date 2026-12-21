@@ -42,12 +42,21 @@ export async function apiRequest<T>(
         return {
           ok: false,
           status: res.status,
-          error: 'The API returned an invalid response. Check that VITE_API_URL points to the backend.',
+          networkError: true,
+          error: 'Backend API is not available on this host.',
         };
       }
     }
 
     if (!res.ok) {
+      if (res.status === 404 && !API_BASE_URL) {
+        return {
+          ok: false,
+          status: res.status,
+          networkError: true,
+          error: 'Backend API is not available on this host.',
+        };
+      }
       return {
         ok: false,
         status: res.status,
